@@ -1,6 +1,6 @@
-// Analytics remains disabled until IDs have been approved and provided.
-const GA_MEASUREMENT_ID = "";
-const CLARITY_ID = "";
+// Approved KETOWAY measurement projects. External scripts load asynchronously.
+const GA_MEASUREMENT_ID = "G-QZ90KLKZY9";
+const CLARITY_ID = "yyf7wjcu35";
 
 if (/^G-[A-Z0-9]+$/.test(GA_MEASUREMENT_ID)) {
   window.dataLayer = window.dataLayer || [];

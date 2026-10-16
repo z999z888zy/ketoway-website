@@ -1,6 +1,7 @@
 // Web3Forms access keys are intended for client-side forms.
 const FORM_ENDPOINT = "https://api.web3forms.com/submit";
 const FORM_ACCESS_KEY = "fd279dc5-30c6-4160-af59-0d159d307a33";
+const FORM_TIMEOUT_MS = 25000;
 
 const menu = document.querySelector('#menu-toggle');
 const nav = document.querySelector('#main-nav');
@@ -76,13 +77,31 @@ if (form) {
     emailFallback.href = `mailto:daisy@ketowayinc.com?subject=${encodeURIComponent('KETOWAY product inquiry')}&body=${encodeURIComponent(preparedMessage(data))}`;
     emailFallback.hidden = false;
   }
-  form.addEventListener('submit', async event => {
-    event.preventDefault();
-    if (!form.reportValidity()) return;
-    const data = new FormData(form);
-    if (String(data.get('website') || '').trim() || form.elements.botcheck.checked) return; // Honeypots: never send spam.
+  let submitting = false;
+  function clearFeedback() {
+    status.textContent = '';
+    form.dataset.submitState = 'idle';
     fallback.hidden = true;
     emailFallback.hidden = true;
+  }
+  function showFailure(data, timedOut = false) {
+    form.dataset.submitState = 'error';
+    status.textContent = (timedOut ? 'The request timed out. ' : '')
+      + 'We could not confirm delivery. Please send your prepared message via WhatsApp or email instead.';
+    showFallback(data, false, false);
+    showEmailFallback(data);
+  }
+  form.addEventListener('input', () => { if (!submitting) clearFeedback(); });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (submitting) return;
+    clearFeedback();
+    if (!form.reportValidity()) return;
+    const data = new FormData(form);
+    if (String(data.get('website') || '').trim() || form.elements.botcheck.checked) {
+      showFailure(data);
+      return; // Honeypots: never send spam or retain a previous success message.
+    }
     if (!connected) {
       const email = event.submitter?.value === 'email';
       showFallback(data, email, true);
@@ -91,31 +110,43 @@ if (form) {
         : 'Your message is ready for WhatsApp. Send it there to complete your inquiry. If it did not open, use the link below.';
       return;
     }
-    const button = event.submitter || form.querySelector('button[type="submit"]');
-    button.disabled = true;
+    submitting = true;
+    const buttons = [...form.querySelectorAll('button[type="submit"]')];
+    const disabledBefore = buttons.map(button => button.disabled);
+    buttons.forEach(button => { button.disabled = true; });
+    form.setAttribute('aria-busy', 'true');
+    form.dataset.submitState = 'sending';
     status.textContent = 'Sending your inquiry…';
     const reference = `KT-${Date.now().toString(36).toUpperCase().slice(-8)}`;
-    const fields = Object.fromEntries(data.entries());
-    delete fields.website;
-    const attribution = window.KT?.flat?.() || {};
-    const payload = { ...fields, ...attribution, reference, subject: `KETOWAY inquiry ${reference}`, botcheck: false };
-    if (FORM_ACCESS_KEY) payload.access_key = FORM_ACCESS_KEY;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), FORM_TIMEOUT_MS);
     try {
+      // Let the browser set multipart/form-data and its boundary. No JSON or custom headers.
+      const attribution = window.KT?.flat?.() || {};
+      for (const [key, value] of Object.entries(attribution)) data.set(key, String(value ?? ''));
+      data.delete('website');
+      data.set('botcheck', '');
+      data.set('reference', reference);
+      data.set('submitted_at', new Date().toISOString());
+      data.set('subject', `KETOWAY inquiry ${reference}`);
+      if (FORM_ACCESS_KEY) data.set('access_key', FORM_ACCESS_KEY);
       const response = await fetch(FORM_ENDPOINT, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify(payload)
+        body: data,
+        signal: controller.signal
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || result.success !== true) throw new Error('Form service did not confirm receipt');
+      form.dataset.submitState = 'success';
       status.textContent = `✅ Received — we reply within 1 business day. Reference: ${reference}`;
       form.reset();
     } catch {
-      status.textContent = 'We could not confirm delivery. Please send your prepared message via WhatsApp or email instead.';
-      showFallback(data, false, false);
-      showEmailFallback(data);
+      showFailure(data, controller.signal.aborted);
     } finally {
-      button.disabled = false;
+      clearTimeout(timeout);
+      submitting = false;
+      form.removeAttribute('aria-busy');
+      buttons.forEach((button, index) => { button.disabled = disabledBefore[index]; });
     }
   });
 }
