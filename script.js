@@ -61,8 +61,8 @@ if (form) {
   function showFallback(data, email, openNow) {
     const message = preparedMessage(data);
     const url = email
-      ? `mailto:daisy@ketowayinc.com?subject=${encodeURIComponent('KETOWAY product inquiry')}&body=${encodeURIComponent(message)}`
-      : `https://wa.me/8613803378851?text=${encodeURIComponent(message)}`;
+      ? `mailto:marketing@ketowayinc.com?subject=${encodeURIComponent('KETOWAY product inquiry')}&body=${encodeURIComponent(message)}`
+      : `https://wa.me/8615931057178?text=${encodeURIComponent(message)}`;
     fallback.href = url;
     fallback.hidden = false;
     fallback.textContent = email ? 'Open your prepared email ↗' : 'Continue on WhatsApp ↗';
@@ -74,7 +74,7 @@ if (form) {
     }
   }
   function showEmailFallback(data) {
-    emailFallback.href = `mailto:daisy@ketowayinc.com?subject=${encodeURIComponent('KETOWAY product inquiry')}&body=${encodeURIComponent(preparedMessage(data))}`;
+    emailFallback.href = `mailto:marketing@ketowayinc.com?subject=${encodeURIComponent('KETOWAY product inquiry')}&body=${encodeURIComponent(preparedMessage(data))}`;
     emailFallback.hidden = false;
   }
   let submitting = false;
